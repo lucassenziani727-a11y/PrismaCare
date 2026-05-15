@@ -1,5 +1,4 @@
-Aqui está o confirmacao_repo.py completo e corrigido:
-pythonimport sqlite3
+import sqlite3
 
 
 def criar_confirmacao(conn: sqlite3.Connection, id_agendamento: int,
