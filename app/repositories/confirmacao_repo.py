@@ -1,4 +1,5 @@
-import sqlite3
+Aqui está o confirmacao_repo.py completo e corrigido:
+pythonimport sqlite3
 
 
 def criar_confirmacao(conn: sqlite3.Connection, id_agendamento: int,
@@ -49,9 +50,24 @@ def atualizar_confirmacao(conn: sqlite3.Connection, confirmacao_id: int,
     return buscar_confirmacao_por_id(conn, confirmacao_id)
 
 
-def buscar_confirmacoes_atrasadas(conn: sqlite3.Connection) -> list[dict]:
+def buscar_confirmacoes_vencidas(conn: sqlite3.Connection) -> list[dict]:
+    """Todas as doses vencidas, independente de ter contato cadastrado."""
     rows = conn.execute(
-        """SELECT c.id AS confirmacao_id, ct.id AS contato_id
+        """SELECT c.id AS confirmacao_id
+           FROM confirmacoes c
+           WHERE c.data_hora_confirmacao IS NULL
+             AND c.data_hora_prevista < datetime('now', '-30 minutes')
+             AND c.status = 'pendente'"""
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def buscar_confirmacoes_para_notificar(conn: sqlite3.Connection) -> list[dict]:
+    """Doses vencidas que têm contato ativo cadastrado."""
+    rows = conn.execute(
+        """SELECT 
+                c.id AS confirmacao_id,
+                ct.id AS contato_id
            FROM confirmacoes c
            JOIN agendamentos a ON c.id_agendamento = a.id
            JOIN medicamentos m ON a.id_medicamento = m.id
@@ -65,9 +81,9 @@ def buscar_confirmacoes_atrasadas(conn: sqlite3.Connection) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def marcar_como_atrasado_notificado(conn: sqlite3.Connection, confirmacao_id: int) -> None:
+def marcar_como_nao_confirmado(conn: sqlite3.Connection, confirmacao_id: int) -> None:
     conn.execute(
-        "UPDATE confirmacoes SET status = 'atrasado_notificado' WHERE id = ?",
+        "UPDATE confirmacoes SET status = 'nao_confirmado' WHERE id = ?",
         (confirmacao_id,),
     )
     conn.commit()

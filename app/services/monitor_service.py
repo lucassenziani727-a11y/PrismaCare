@@ -3,8 +3,9 @@ from datetime import datetime, timezone
 
 from app.database import get_connection
 from app.repositories.confirmacao_repo import (
-    buscar_confirmacoes_atrasadas,
-    marcar_como_atrasado_notificado,
+    buscar_confirmacoes_vencidas,
+    buscar_confirmacoes_para_notificar,
+    marcar_como_nao_confirmado,
 )
 from app.repositories.notificacao_repo import criar_notificacao, notificacao_ja_existe
 
@@ -14,13 +15,15 @@ logger = logging.getLogger("prismacare.monitor")
 def varrer_e_notificar() -> dict:
     conn = get_connection()
     try:
-        alvos = buscar_confirmacoes_atrasadas(conn)
+        vencidas = buscar_confirmacoes_vencidas(conn)
+        ids_vencidas = {v["confirmacao_id"] for v in vencidas}
+
+        alvos_notificacao = buscar_confirmacoes_para_notificar(conn)
         notificacoes_criadas = 0
-        confirmacoes_processadas: set[int] = set()
 
         agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
-        for alvo in alvos:
+        for alvo in alvos_notificacao:
             confirmacao_id: int = alvo["confirmacao_id"]
             contato_id: int = alvo["contato_id"]
 
@@ -36,15 +39,14 @@ def varrer_e_notificar() -> dict:
                 status_envio="pendente",
             )
             notificacoes_criadas += 1
-            confirmacoes_processadas.add(confirmacao_id)
 
-        for confirmacao_id in confirmacoes_processadas:
-            marcar_como_atrasado_notificado(conn, confirmacao_id)
+        for confirmacao_id in ids_vencidas:
+            marcar_como_nao_confirmado(conn, confirmacao_id)
 
         resultado = {
-            "verificadas": len(alvos),
+            "verificadas": len(vencidas),
             "notificacoes_criadas": notificacoes_criadas,
-            "confirmacoes_atualizadas": len(confirmacoes_processadas),
+            "confirmacoes_atualizadas": len(ids_vencidas),
         }
         logger.info("Varredura concluída: %s", resultado)
         return resultado
